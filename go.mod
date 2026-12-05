@@ -1,10 +1,10 @@
 module github.com/wasmdesk/coreutils
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/go-ruby-regexp/regexp v0.2.1
-	github.com/go-wasmcontainers/shell/wasix v0.1.0
+	github.com/go-wasmcontainers/shell/wasix v0.1.1
 )
 
 require github.com/go-regexp/engine v0.4.1 // indirect
