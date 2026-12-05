@@ -2,5 +2,5 @@ github.com/go-regexp/engine v0.4.1 h1:BYTG07FDbHwDKS3Eo70AXt+O4xFpONPHe7/5Od0zml
 github.com/go-regexp/engine v0.4.1/go.mod h1:fWnPvSuE4HIVpBQIHMiaPMEE7InDc00KeoPr/QNFGwA=
 github.com/go-ruby-regexp/regexp v0.2.1 h1:hzcRVdV91IMMn57owxxp3y6kcBWduJE5fXYoGcIHG0g=
 github.com/go-ruby-regexp/regexp v0.2.1/go.mod h1:Wa6vJhr6UR5wZuWtuJEEHZBI3rqYX5q1bj7TzUWIAXA=
-github.com/go-wasmcontainers/shell/wasix v0.1.0 h1:L5iZ6xvHoTUng7oN+zxWZpP28M5FKBvk9EhWi4FFDfc=
-github.com/go-wasmcontainers/shell/wasix v0.1.0/go.mod h1:KX8jCNqsTJpYghHCNcAbAz9KuX5Es76XZ9Daa6HYtfQ=
+github.com/go-wasmcontainers/shell/wasix v0.1.1 h1:W2LAfYoQPFEVpYtC4yQTcHfqNnW/pQAe+L9PR9quOQo=
+github.com/go-wasmcontainers/shell/wasix v0.1.1/go.mod h1:CcdJPLztrZ6SduyZCl7mKCMtUt8RkgaDMwh0uIVDa2g=
