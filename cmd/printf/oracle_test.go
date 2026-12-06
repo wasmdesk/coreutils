@@ -51,17 +51,43 @@ var oracleCases = [][]string{
 	// lone ' (GNU: an error; BSD and ours: 0).
 }
 
+// referencePrintf finds a GNU or BSD printf to compare with: gnuprintf first
+// (where GNU coreutils is installed beside another implementation), then
+// printf. A printf that names itself uutils is refused: uutils' %b writes
+// the operands after a \c (`printf %b 'stop\chere' never` → "stopnever"),
+// while POSIX says \c ignores every remaining operand ("stop"), as GNU and
+// BSD do. ubuntu-latest became Ubuntu 26.04, whose printf is uutils.
+func referencePrintf() (string, bool) {
+	if runtime.GOOS == "windows" {
+		return "", false
+	}
+	for _, name := range []string{"gnuprintf", "printf"} {
+		ref, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		// GNU prints "printf (GNU coreutils) N"; BSD has no --version and
+		// fails, which is fine: only uutils is refused.
+		v, _ := exec.Command(ref, "--version").CombinedOutput()
+		if bytes.Contains(v, []byte("uutils")) {
+			continue
+		}
+		return ref, true
+	}
+	return "", false
+}
+
 func systemPrintf(t *testing.T, args []string) (string, bool, bool) {
 	t.Helper()
-	ref, err := exec.LookPath("printf")
-	if err != nil || runtime.GOOS == "windows" {
+	ref, ok := referencePrintf()
+	if !ok {
 		return "", false, false
 	}
 	cmd := exec.Command(ref, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	var out bytes.Buffer
 	cmd.Stdout = &out
-	err = cmd.Run()
+	err := cmd.Run()
 	return out.String(), err == nil, true
 }
 
