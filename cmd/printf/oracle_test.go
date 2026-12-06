@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -114,6 +115,39 @@ func TestSkipReasonNamesRefusedPrintf(t *testing.T) {
 	}
 	if got := (reference{}).skipReason(); strings.Contains(got, "uutils") {
 		t.Errorf("skipReason() with nothing refused = %q, want no mention of uutils", got)
+	}
+}
+
+// TestFindReferencePrintfRefusesUutils puts a fake printf alone on PATH and
+// checks that one naming itself uutils is refused and any other is taken.
+func TestFindReferencePrintfRefusesUutils(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows is skipped before any printf is looked for")
+	}
+	for _, tc := range []struct {
+		version string
+		taken   bool
+	}{
+		{"printf (uutils coreutils) 0.2.2", false},
+		{"printf (GNU coreutils) 9.7", true},
+	} {
+		dir := t.TempDir()
+		fake := filepath.Join(dir, "printf")
+		script := "#!/bin/sh\necho '" + tc.version + "'\n"
+		if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		r := findReferencePrintf()
+		if tc.taken {
+			if r.path != fake || len(r.refused) != 0 {
+				t.Errorf("%q: got %+v, want path %s and nothing refused", tc.version, r, fake)
+			}
+			continue
+		}
+		if r.path != "" || len(r.refused) != 1 || r.refused[0] != fake {
+			t.Errorf("%q: got %+v, want no path and %s refused", tc.version, r, fake)
+		}
 	}
 }
 

@@ -69,6 +69,14 @@ jobs:
           go vet ./...
           go build ./...
           go test ./...
+      # Printed on purpose: `go test ./...` hides a passing test's log, so a lane
+      # where the printf oracle skipped (a uutils printf, refused) and one where
+      # it compared against GNU would show the same green tick. -v shows the
+      # "oracle: <path>" line or the skip reason.
+      - name: printf oracle — which printf answered
+        env:
+          GOWORK: "off"
+        run: go test -v -run '^TestPrintfOracle$' ./cmd/printf
 
   arch-qemu:
     name: arch ${{ matrix.goarch }} (qemu)
