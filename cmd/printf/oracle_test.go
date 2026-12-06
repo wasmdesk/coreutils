@@ -10,8 +10,10 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wasmdesk/coreutils/pkg/fsx"
@@ -57,9 +59,33 @@ var oracleCases = [][]string{
 // the operands after a \c (`printf %b 'stop\chere' never` → "stopnever"),
 // while POSIX says \c ignores every remaining operand ("stop"), as GNU and
 // BSD do. ubuntu-latest became Ubuntu 26.04, whose printf is uutils.
-func referencePrintf() (string, bool) {
+//
+// The search runs once per test binary: it probes --version, which costs a
+// process per candidate.
+var referencePrintf = sync.OnceValue(findReferencePrintf)
+
+// reference is the printf the oracle compares with, or why there is none.
+type reference struct {
+	path    string   // empty when there is no usable printf
+	refused []string // the uutils printfs that were found and set aside
+}
+
+// skipReason says why the oracle cannot run, naming any refused printf so a
+// skipped lane reads as "uutils refused" rather than "no printf".
+func (r reference) skipReason() string {
 	if runtime.GOOS == "windows" {
-		return "", false
+		return "no system printf to compare with on windows"
+	}
+	if len(r.refused) > 0 {
+		return "no GNU or BSD printf to compare with; refused as uutils: " + strings.Join(r.refused, ", ")
+	}
+	return "no system printf to compare with"
+}
+
+func findReferencePrintf() reference {
+	var r reference
+	if runtime.GOOS == "windows" {
+		return r
 	}
 	for _, name := range []string{"gnuprintf", "printf"} {
 		ref, err := exec.LookPath(name)
@@ -70,17 +96,65 @@ func referencePrintf() (string, bool) {
 		// fails, which is fine: only uutils is refused.
 		v, _ := exec.Command(ref, "--version").CombinedOutput()
 		if bytes.Contains(v, []byte("uutils")) {
+			r.refused = append(r.refused, ref)
 			continue
 		}
-		return ref, true
+		r.path = ref
+		return r
 	}
-	return "", false
+	return r
+}
+
+func TestSkipReasonNamesRefusedPrintf(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows is skipped before any printf is looked for")
+	}
+	got := reference{refused: []string{"/usr/bin/printf"}}.skipReason()
+	if !strings.Contains(got, "uutils") || !strings.Contains(got, "/usr/bin/printf") {
+		t.Errorf("skipReason() = %q, want it to name the refused uutils printf", got)
+	}
+	if got := (reference{}).skipReason(); strings.Contains(got, "uutils") {
+		t.Errorf("skipReason() with nothing refused = %q, want no mention of uutils", got)
+	}
+}
+
+// TestFindReferencePrintfRefusesUutils puts a fake printf alone on PATH and
+// checks that one naming itself uutils is refused and any other is taken.
+func TestFindReferencePrintfRefusesUutils(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows is skipped before any printf is looked for")
+	}
+	for _, tc := range []struct {
+		version string
+		taken   bool
+	}{
+		{"printf (uutils coreutils) 0.2.2", false},
+		{"printf (GNU coreutils) 9.7", true},
+	} {
+		dir := t.TempDir()
+		fake := filepath.Join(dir, "printf")
+		script := "#!/bin/sh\necho '" + tc.version + "'\n"
+		if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		r := findReferencePrintf()
+		if tc.taken {
+			if r.path != fake || len(r.refused) != 0 {
+				t.Errorf("%q: got %+v, want path %s and nothing refused", tc.version, r, fake)
+			}
+			continue
+		}
+		if r.path != "" || len(r.refused) != 1 || r.refused[0] != fake {
+			t.Errorf("%q: got %+v, want no path and %s refused", tc.version, r, fake)
+		}
+	}
 }
 
 func systemPrintf(t *testing.T, args []string) (string, bool, bool) {
 	t.Helper()
-	ref, ok := referencePrintf()
-	if !ok {
+	ref := referencePrintf().path
+	if ref == "" {
 		return "", false, false
 	}
 	cmd := exec.Command(ref, args...)
@@ -105,9 +179,13 @@ func ours(args []string) answer {
 }
 
 func TestPrintfOracle(t *testing.T) {
+	ref := referencePrintf()
 	if _, _, ok := systemPrintf(t, []string{""}); !ok {
-		t.Skip("no system printf to compare with")
+		t.Skip(ref.skipReason())
 	}
+	// Says on every lane which printf answered, so a log shows where the
+	// oracle really ran and against what.
+	t.Logf("oracle: %s", ref.path)
 	golden := map[string]answer{}
 	for _, args := range oracleCases {
 		out, ok, _ := systemPrintf(t, args)
